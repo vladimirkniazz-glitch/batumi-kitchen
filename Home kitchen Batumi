@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Домашняя кухня Батуми</title>
+    <!-- Telegram Web App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap');
+        
+        :root { --brand: #7c2d12; }
+        body { 
+            font-family: 'Montserrat', sans-serif; 
+            background-color: #fcfcf9;
+            color: #1a1a1a;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        .admin-only { display: none !important; }
+        .admin-mode .admin-only { display: flex !important; }
+        .glass {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .cat-pill.active { background-color: var(--brand); color: white; border-color: var(--brand); }
+        #cartDrawer { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+
+        /* Анимация пара для иконки */
+        @keyframes steam {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateY(-10px) scale(1.5); opacity: 0; }
+        }
+        .steam-line {
+            animation: steam 2s infinite ease-out;
+            stroke: #fff;
+            stroke-width: 1.5;
+            stroke-linecap: round;
+            opacity: 0;
+        }
+        .steam-1 { animation-delay: 0s; }
+        .steam-2 { animation-delay: 0.7s; }
+        .steam-3 { animation-delay: 1.4s; }
+    </style>
+</head>
+<body class="pb-20">
+
+    <header class="sticky top-0 z-40 glass border-b border-stone-100 px-5 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-3" id="logoArea">
+            <!-- SVG Иконка горшочка (Кеци) с паром -->
+            <div class="w-12 h-12 bg-orange-900 rounded-2xl flex items-center justify-center shadow-lg relative overflow-visible">
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path class="steam-line steam-1" d="M12 6C12 6 13 4 12 3" />
+                    <path class="steam-line steam-2" d="M16 5C16 5 17 3 16 2" />
+                    <path class="steam-line steam-3" d="M20 6C20 6 21 4 20 3" />
+                    
+                    <path d="M6 14C6 11 9 10 16 10C23 10 26 11 26 14V22C26 26 23 28 16 28C9 28 6 26 6 22V14Z" fill="#A44F2B"/>
+                    <path d="M6 14C6 12.5 9 11.5 16 11.5C23 11.5 26 12.5 26 14C26 15.5 23 16.5 16 16.5C9 16.5 6 15.5 6 14Z" fill="#8B3D1F"/>
+                    
+                    <g transform="translate(4, 7) rotate(-15)">
+                        <path d="M2 4C2 2 6 1 12 1C18 1 22 2 22 4C22 6 18 7 12 7C6 7 2 6 2 4Z" fill="#BD633C"/>
+                        <rect x="10" y="-1" width="4" height="2" rx="1" fill="#BD633C"/>
+                    </g>
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-bold text-sm tracking-tight leading-none text-stone-800">Домашняя кухня Батуми</h1>
+                <p class="text-[9px] text-orange-600 font-bold uppercase tracking-wider mt-1">Вкусно как дома</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2">
+            <button id="adminBtn" onclick="openAuth()" class="hidden bg-red-500/10 text-red-500 text-[9px] font-bold px-3 py-2 rounded-lg uppercase tracking-tighter">Админ</button>
+            <button onclick="toggleCart(true)" class="relative w-10 h-10 flex items-center justify-center bg-stone-900 text-white rounded-xl shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                <span id="cartCount" class="absolute -top-1.5 -right-1.5 bg-orange-600 text-white text-[9px] font-bold min-w-[18px] h-[18px] flex items-center justify-center rounded-full border-2 border-white hidden">0</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="p-4 max-w-xl mx-auto space-y-5">
+        
+        <!-- Панель управления (видна только админу) -->
+        <div class="admin-only hidden bg-blue-50 border border-blue-100 p-3 rounded-2xl flex-col gap-2">
+            <div class="flex gap-2">
+                <button onclick="openAdd()" class="flex-1 bg-white border border-blue-200 text-blue-600 py-3 rounded-xl font-bold text-xs uppercase tracking-tight">➕ Добавить блюдо</button>
+                <button onclick="exitAdminMode()" class="px-4 bg-red-50 text-red-500 rounded-xl font-bold text-[10px] uppercase">Выход</button>
+            </div>
+        </div>
+
+        <!-- Категории -->
+        <div class="flex gap-2 overflow-x-auto no-scrollbar py-1" id="catList">
+            <button onclick="filter('all')" class="cat-pill active px-4 py-2 rounded-xl text-[10px] font-bold whitespace-nowrap bg-stone-100 text-stone-500 uppercase">Все меню</button>
+            <button onclick="filter('main')" class="cat-pill px-4 py-2 rounded-xl text-[10px] font-bold whitespace-nowrap bg-stone-100 text-stone-500 uppercase">Горячее</button>
+            <button onclick="filter('bakery')" class="cat-pill px-4 py-2 rounded-xl text-[10px] font-bold whitespace-nowrap bg-stone-100 text-stone-500 uppercase">Выпечка</button>
+            <button onclick="filter('soups')" class="cat-pill px-4 py-2 rounded-xl text-[10px] font-bold whitespace-nowrap bg-stone-100 text-stone-500 uppercase">Супы</button>
+        </div>
+
+        <!-- Сетка меню -->
+        <div id="menuGrid" class="grid grid-cols-1 gap-3">
+            <div class="py-10 text-center text-stone-400 text-xs italic">Загрузка кухни...</div>
+        </div>
+
+        <footer class="text-center py-10 opacity-30 flex flex-col items-center gap-2">
+            <div class="h-px w-6 bg-current opacity-20"></div>
+            <p class="text-[8px] font-bold uppercase tracking-[0.2em]">App created by RJ</p>
+        </footer>
+    </main>
+
+    <!-- Корзина (Drawer) -->
+    <div id="cartDrawer" class="fixed inset-0 z-50 translate-x-full flex">
+        <div onclick="toggleCart(false)" class="flex-1 bg-black/30 backdrop-blur-sm"></div>
+        <div class="w-[85%] max-w-sm bg-white h-full shadow-2xl flex flex-col">
+            <div class="p-5 border-b flex justify-between items-center">
+                <h2 class="font-bold text-lg">Корзина</h2>
+                <button onclick="toggleCart(false)" class="p-2 opacity-40"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div>
+            <div id="cartItems" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+            <div class="p-5 border-t bg-stone-50" style="padding-bottom: env(safe-area-inset-bottom, 20px);">
+                <input type="text" id="orderAddr" placeholder="Адрес доставки..." class="w-full p-4 bg-white border border-stone-200 rounded-xl text-sm mb-4 outline-none focus:border-orange-500">
+            </div>
+        </div>
+    </div>
+
+    <!-- Авторизация (секретная) -->
+    <div id="authModal" class="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-6 hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-6 w-full max-w-xs text-center shadow-2xl">
+            <h3 class="font-bold text-lg mb-4">Админ-панель</h3>
+            <input type="password" id="passInput" class="w-full bg-stone-100 border-none p-4 rounded-xl mb-4 text-center font-bold tracking-widest outline-none" placeholder="Пароль">
+            <button onclick="checkPass()" class="w-full bg-stone-900 text-white py-3.5 rounded-xl font-bold text-sm">Войти</button>
+            <button onclick="document.getElementById('authModal').classList.add('hidden')" class="mt-4 text-[10px] uppercase font-bold text-stone-400">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- Редактирование блюда -->
+    <div id="editModal" class="fixed inset-0 bg-black/60 z-[90] flex items-center justify-center p-4 hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-5 w-full max-w-sm max-h-[90vh] overflow-y-auto shadow-2xl">
+            <h3 class="font-bold mb-4" id="modalTitle">Редактирование</h3>
+            <div class="space-y-3">
+                <input type="text" id="editName" placeholder="Название" class="w-full p-3 bg-stone-50 rounded-xl text-sm outline-none">
+                <input type="number" id="editPrice" placeholder="Цена (₾)" class="w-full p-3 bg-stone-50 rounded-xl text-sm outline-none">
+                <select id="editCat" class="w-full p-3 bg-stone-50 rounded-xl text-sm outline-none">
+                    <option value="main">Горячее</option>
+                    <option value="soups">Супы</option>
+                    <option value="bakery">Выпечка</option>
+                </select>
+                <input type="text" id="editImg" placeholder="URL картинки" class="w-full p-3 bg-stone-50 rounded-xl text-sm outline-none">
+                <textarea id="editDesc" placeholder="Описание" class="w-full p-3 bg-stone-50 rounded-xl text-sm h-20 outline-none"></textarea>
+            </div>
+            <div class="flex flex-col gap-2 mt-6">
+                <button onclick="saveItem()" class="w-full bg-stone-900 text-white py-3.5 rounded-xl font-bold uppercase text-xs tracking-wider">Сохранить</button>
+                <button onclick="deleteItem()" id="deleteBtn" class="bg-red-50 text-red-500 py-3 rounded-xl font-bold text-[10px] uppercase tracking-tighter hidden">УДАЛИТЬ БЛЮДО</button>
+                <button onclick="closeEdit()" class="text-stone-400 font-bold text-[10px] py-2 uppercase tracking-widest">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Telegram WebApp Setup
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.ready();
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'batumi_home_kitchen_id';
+        
+        let menu = [];
+        let cart = [];
+        let currentFilter = 'all';
+        let currentEditingId = null;
+        let logoClicks = 0;
+
+        const ADMIN_PASS = "1234"; // Пароль для входа в админку
+
+        const init = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (e) {
+                console.error("Auth Error", e);
+            }
+
+            onAuthStateChanged(auth, (user) => {
+                if (!user) return;
+                const menuRef = collection(db, 'artifacts', appId, 'public', 'data', 'menu');
+                onSnapshot(menuRef, (snap) => {
+                    menu = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    // Если база пуста, наполняем стартовыми данными
+                    if (menu.length === 0) {
+                        setTimeout(() => { if(menu.length === 0) seedData(); }, 1500);
+                    }
+                    renderMenu();
+                }, (err) => {
+                    console.error("Firestore Error:", err);
+                    document.getElementById('menuGrid').innerHTML = `<div class="p-10 text-center text-red-400 text-xs font-bold uppercase">Ошибка связи...</div>`;
+                });
+            });
+        };
+
+        // Начальное наполнение меню (выполняется 1 раз)
+        const seedData = async () => {
+            if (!auth.currentUser) return;
+            const initial = [
+                { name: "Остри по-домашнему", price: 18, cat: "main", desc: "Пряная говядина в густом томатном соусе", img: "https://images.unsplash.com/photo-1547592166-23ac45744acd?w=400" },
+                { name: "Хачапури по-аджарски", price: 15, cat: "bakery", desc: "Лодочка из нежного теста с сулугуни и яйцом", img: "https://images.unsplash.com/photo-1603048297172-c92544798d5a?w=400" },
+                { name: "Борщ Домашний", price: 12, cat: "soups", desc: "Наваристый суп со сметаной и зеленью", img: "https://images.unsplash.com/photo-1547592166-23ac45744acd?w=400" },
+                { name: "Харчо", price: 14, cat: "soups", desc: "Классический грузинский суп с говядиной и специями", img: "https://images.unsplash.com/photo-1583085207621-08f360987391?w=400" },
+                { name: "Сырный крем-суп", price: 13, cat: "soups", desc: "Сливочный вкус, подается с чесночными гренками", img: "https://images.unsplash.com/photo-1547592166-23ac45744acd?w=400" }
+            ];
+            const ref = collection(db, 'artifacts', appId, 'public', 'data', 'menu');
+            for (const item of initial) {
+                await setDoc(doc(ref), item);
+            }
+        };
+
+        window.renderMenu = () => {
+            const grid = document.getElementById('menuGrid');
+            const filtered = menu.filter(i => currentFilter === 'all' || i.cat === currentFilter);
+            
+            if (filtered.length === 0 && menu.length > 0) {
+                grid.innerHTML = `<div class="py-20 text-center text-stone-300 text-[10px] uppercase font-bold tracking-widest">В этой категории пока пусто</div>`;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(item => `
+                <div class="bg-white border border-stone-100 p-3 rounded-2xl flex gap-3 items-center shadow-sm active:scale-[0.98] transition-transform">
+                    <img src="${item.img || 'https://via.placeholder.com/100?text=Food'}" class="w-20 h-20 rounded-xl object-cover bg-stone-50" onerror="this.src='https://via.placeholder.com/100?text=Food'">
+                    <div class="flex-1 min-w-0">
+                        <div class="flex justify-between items-start">
+                            <h3 class="font-bold text-xs truncate text-stone-800">${item.name}</h3>
+                            <button onclick="openEdit('${item.id}')" class="admin-only text-stone-200 hover:text-orange-500 transition-colors px-1">⚙️</button>
+                        </div>
+                        <p class="text-[9px] text-stone-400 line-clamp-2 my-1.5 leading-relaxed">${item.desc || 'Нет описания'}</p>
+                        <div class="flex justify-between items-center mt-2">
+                            <span class="font-bold text-sm text-stone-900">${item.price} ₾</span>
+                            <button onclick="addToCart('${item.id}')" class="bg-stone-900 text-white px-4 py-2 rounded-xl text-[9px] font-bold uppercase tracking-tighter">В КОРЗИНУ</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        };
+
+        window.addToCart = (id) => {
+            const item = menu.find(m => m.id === id);
+            const inCart = cart.find(c => c.id === id);
+            if (inCart) inCart.qty++; else cart.push({...item, qty: 1});
+            updateCartUI();
+            tg.HapticFeedback.impactOccurred('medium');
+        };
+
+        window.updateCartUI = () => {
+            const count = cart.reduce((a, b) => a + b.qty, 0);
+            const total = cart.reduce((a, b) => a + (b.price * b.qty), 0);
+            
+            document.getElementById('cartCount').innerText = count;
+            document.getElementById('cartCount').classList.toggle('hidden', count === 0);
+            
+            const container = document.getElementById('cartItems');
+            if (cart.length === 0) {
+                container.innerHTML = `<div class="py-20 text-center flex flex-col items-center gap-4">
+                    <div class="w-16 h-16 bg-stone-50 rounded-full flex items-center justify-center text-stone-200">
+                        <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+                    </div>
+                    <span class="text-[10px] font-bold uppercase text-stone-300 tracking-widest">Корзина пуста</span>
+                </div>`;
+            } else {
+                container.innerHTML = cart.map(i => `
+                    <div class="flex justify-between items-center bg-stone-50 p-3 rounded-2xl border border-stone-100">
+                        <div class="min-w-0 flex-1 pr-4">
+                            <p class="text-[10px] font-bold truncate text-stone-800">${i.name}</p>
+                            <p class="text-[9px] text-stone-400 font-bold">${i.price * i.qty} ₾</p>
+                        </div>
+                        <div class="flex items-center gap-3 bg-white rounded-xl p-1 shadow-sm border">
+                            <button onclick="changeQty('${i.id}', -1)" class="w-6 h-6 flex items-center justify-center text-stone-400 hover:text-red-500">－</button>
+                            <span class="text-[10px] font-bold w-4 text-center">${i.qty}</span>
+                            <button onclick="changeQty('${i.id}', 1)" class="w-6 h-6 flex items-center justify-center text-stone-400 hover:text-green-600">＋</button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+            
+            if (count > 0) {
+                tg.MainButton.setText(`ОФОРМИТЬ ЗАКАЗ • ${total} ₾`);
+                tg.MainButton.show();
+            } else {
+                tg.MainButton.hide();
+            }
+        };
+
+        window.changeQty = (id, delta) => {
+            const item = cart.find(c => c.id === id);
+            item.qty += delta;
+            if (item.qty <= 0) cart = cart.filter(c => c.id !== id);
+            updateCartUI();
+            tg.HapticFeedback.selectionChanged();
+        };
+
+        // Обработка кнопки "Заказать" в Telegram
+        tg.onEvent('mainButtonClicked', () => {
+            const drawer = document.getElementById('cartDrawer');
+            if (drawer.style.transform === 'translateX(0px)') {
+                const addr = document.getElementById('orderAddr').value;
+                if (!addr) {
+                    tg.showAlert("Пожалуйста, укажите адрес доставки!");
+                    return;
+                }
+                const total = cart.reduce((a, b) => a + (b.price * b.qty), 0);
+                const orderData = {
+                    items: cart.map(i => ({name: i.name, qty: i.qty, price: i.price})),
+                    total: total,
+                    address: addr,
+                    timestamp: new Date().toISOString()
+                };
+                // Отправка данных боту
+                tg.sendData(JSON.stringify(orderData));
+            } else {
+                toggleCart(true);
+          
